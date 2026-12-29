@@ -1,0 +1,203 @@
+/// The koi pond. Every device runs this same code and must get exactly the same pond, so it uses
+/// whole numbers only: floating point can round differently from one processor to the next.
+namespace pond
+
+/// Positions are in units; one unit is `ONE` steps, so slow movement doesn't round to nothing.
+pub const ONE: i64 = 256
+
+/// The pond's size, in units.
+pub const WIDTH: i64 = 1600
+pub const HEIGHT: i64 = 900
+
+/// How often `step` runs, per second.
+pub const RATE: u64 = 60
+
+/// A full turn. Angles go from 0 to `TURN - 1`, clockwise on screen, with 0 pointing right.
+pub const TURN: i64 = 4096
+
+/// The most food that floats at once. Dropping more does nothing.
+pub const MAX_FOOD: u64 = 32
+
+priv const MARGIN: i64 = 110
+priv const EAT: i64 = 20
+priv const SMELL: i64 = 700
+priv const HOLD: u64 = 40
+
+/// Which way a remote, a key or a swipe points.
+@derive(Copy, Eq, Show)
+pub enum Way { Up, Down, Left, Right }
+
+@derive(Copy, Eq, Show)
+pub struct Koi {
+    /// Position, in steps (`ONE` to a unit).
+    pub x: i64
+    pub y: i64
+    pub heading: i64
+    /// How hard it's turning, for bending the body: negative is left.
+    pub bend: i64 = 0
+    /// Steps per tick.
+    pub speed: i64
+    /// Where the tail is in its beat, as an angle.
+    pub beat: i64 = 0
+    /// Which koi this is, for its colors.
+    pub coat: u64
+    pub eaten: u64 = 0
+    priv goal: i64
+    priv held_until: u64 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub struct Food { pub x: i64, pub y: i64, pub born: u64 }
+
+@derive(Eq, Show)
+pub struct Pond {
+    pub tick: u64 = 0
+    pub koi: Vec<Koi> = []
+    pub food: Vec<Food> = []
+    priv seed: u64
+}
+
+/// The sine of `angle`, times 1024. It's Bhaskara's formula, which is off by less than 2.
+pub fn sin(angle: i64) -> i64 {
+    let half = TURN / 2
+    let a = wrap(angle)
+    let x = if a >= half { a - half } else { a }
+    let p = x * (half - x)
+    let s = 1024 * 16 * p / (5 * half * half - 4 * p)
+    if a >= half { -s } else { s }
+}
+
+/// The cosine of `angle`, times 1024.
+pub fn cos(angle: i64) -> i64 { sin(angle + TURN / 4) }
+
+priv fn wrap(angle: i64) -> i64 { ((angle % TURN) + TURN) % TURN }
+
+/// The next random number (xorshift). The seed is part of the pond, so everyone draws the same ones.
+priv fn random(mut p: Pond, below: u64) -> i64 {
+    let s = p.seed
+    s = s ^ (s << 13)
+    s = s ^ (s >> 7)
+    s = s ^ (s << 17)
+    p.seed = s
+    (s % below).to_i64()
+}
+
+/// A pond with `count` koi. The same `seed` always gives the same pond.
+pub fn start(seed: u64, count: u64) -> Pond {
+    let p = Pond { seed: if seed == 0 { 1 } else { seed } }
+    for i in 0..count {
+        let x = (MARGIN + random(mut p, (WIDTH - 2 * MARGIN).to_u64())) * ONE
+        let y = (MARGIN + random(mut p, (HEIGHT - 2 * MARGIN).to_u64())) * ONE
+        let heading = random(mut p, TURN.to_u64())
+        let speed = 300 + random(mut p, 160)
+        p.koi.push(Koi { x, y, heading, speed, coat: i, goal: heading, beat: random(mut p, TURN.to_u64()) })
+    }
+    p
+}
+
+/// Drops food at `x`, `y` (in units). Outside the water, or when there's plenty already, it does nothing.
+pub fn drop_food(mut p: Pond, x: i64, y: i64) {
+    if x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT || p.food.len() >= MAX_FOOD { return }
+    p.food.push(Food { x: x * ONE, y: y * ONE, born: p.tick })
+}
+
+/// Points the first koi `way`. It keeps going that way for a moment, then does as it likes.
+pub fn steer(mut p: Pond, way: Way) {
+    if p.koi.is_empty() { return }
+    p.koi[0].goal = match way {
+        .Right => 0
+        .Down => TURN / 4
+        .Left => TURN / 2
+        .Up => TURN * 3 / 4
+    }
+    p.koi[0].held_until = p.tick + HOLD
+}
+
+/// Where the closest food within reach of `k` is.
+priv fn nearest_food(p: Pond, k: Koi) -> Option<Food> {
+    let best: Option<Food> = .None
+    let best_d = SMELL * SMELL
+    for f in p.food {
+        let dx = (f.x - k.x) / ONE
+        let dy = (f.y - k.y) / ONE
+        let d = dx * dx + dy * dy
+        if d < best_d {
+            best_d = d
+            best = .Some(f)
+        }
+    }
+    best
+}
+
+/// How far to turn this tick to face along (`dx`, `dy`).
+priv fn turn_toward(heading: i64, dx: i64, dy: i64, most: i64) -> i64 {
+    let c = cos(heading)
+    let s = sin(heading)
+    let cross = c * dy - s * dx
+    let dot = c * dx + s * dy
+    if dot <= 0 { return if cross >= 0 { most } else { -most } }
+    std.num.clamp(cross * most * 3 / dot, -most, most)
+}
+
+/// One tick, a sixtieth of a second.
+pub fn step(mut p: Pond) {
+    p.tick += 1
+    for i in 0..p.koi.len() {
+        let k = p.koi[i]
+        let ux = k.x / ONE
+        let uy = k.y / ONE
+        let held = p.tick < k.held_until
+        let hungry = false
+        if !held && p.tick % 90 == i % 90 { k.goal = wrap(k.goal + random(mut p, 1400) - 700) }
+        let dx = cos(k.goal)
+        let dy = sin(k.goal)
+        if !held && nearest_food(p, k) is .Some(f) {
+            dx = (f.x - k.x) / ONE
+            dy = (f.y - k.y) / ONE
+            hungry = true
+        }
+        // Near an edge and still heading out of the pond: turn back in, whatever else it wants.
+        let out_x = (ux < MARGIN && cos(k.heading) < 0) || (ux > WIDTH - MARGIN && cos(k.heading) > 0)
+        let out_y = (uy < MARGIN && sin(k.heading) < 0) || (uy > HEIGHT - MARGIN && sin(k.heading) > 0)
+        if (out_x || out_y) && !hungry {
+            dx = WIDTH / 2 - ux
+            dy = HEIGHT / 2 - uy
+            if !held { k.goal = wrap(k.heading + TURN / 2) }
+        }
+        let turn = turn_toward(k.heading, dx, dy, if held || hungry { 44 } else { 22 })
+        k.bend += (turn - k.bend) / 6 + (if turn > k.bend { 1 } else if turn < k.bend { -1 } else { 0 })
+        k.heading = wrap(k.heading + k.bend)
+        let speed = if held || hungry { k.speed * 2 } else { k.speed }
+        k.x = std.num.clamp(k.x + cos(k.heading) * speed / 1024, 0, WIDTH * ONE)
+        k.y = std.num.clamp(k.y + sin(k.heading) * speed / 1024, 0, HEIGHT * ONE)
+        k.beat = wrap(k.beat + speed / 6)
+        k.eaten += eat(mut p, k)
+        p.koi[i] = k
+    }
+}
+
+/// Eats the food at the koi's mouth, and says how much there was.
+priv fn eat(mut p: Pond, k: Koi) -> u64 {
+    let left: Vec<Food> = []
+    let n: u64 = 0
+    for f in p.food {
+        let dx = (f.x - k.x) / ONE
+        let dy = (f.y - k.y) / ONE
+        if dx * dx + dy * dy <= EAT * EAT { n += 1 } else { left.push(f) }
+    }
+    if n > 0 { p.food = left }
+    n
+}
+
+/// A number that's the same on two devices exactly when their ponds are.
+pub fn fingerprint(p: Pond) -> u64 {
+    let h: u64 = 1469598103934665603
+    for k in p.koi {
+        for n in [k.x, k.y, k.heading, k.bend, k.beat, k.eaten.to_i64()] { h = mix(h, n) }
+    }
+    for f in p.food { h = mix(mix(h, f.x), f.y) }
+    mix(h, p.tick.to_i64())
+}
+
+@overflow(wrap)
+priv fn mix(h: u64, n: i64) -> u64 { (h ^ (n + 1048576).to_u64()) * 1099511628211 }

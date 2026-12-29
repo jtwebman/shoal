@@ -1,0 +1,6 @@
+.blood/
+target/
+build/
+*.exe
+*.wasm
+/shoal.png

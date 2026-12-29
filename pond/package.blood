@@ -1,0 +1,6 @@
+/// `pond`: the shared simulation. No window, clock, files or network, so it runs the same everywhere.
+Package {
+    name: "pond"
+    version: "0.1.0"
+    caps: []
+}

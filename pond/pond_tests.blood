@@ -1,0 +1,77 @@
+namespace pond.tests
+
+fn after(seed: u64, count: u64, ticks: u64) -> pond.Pond {
+    let p = pond.start(seed, count)
+    for _ in 0..ticks { pond.step(mut p) }
+    p
+}
+
+test "the same start gives the same pond" {
+    assert pond.fingerprint(after(7, 6, 1200)) == pond.fingerprint(after(7, 6, 1200))
+    assert pond.fingerprint(after(7, 6, 1200)) != pond.fingerprint(after(8, 6, 1200))
+}
+
+test "sine is close enough and symmetric" {
+    assert pond.sin(0) == 0
+    assert pond.sin(pond.TURN / 4) == 1024
+    assert pond.sin(pond.TURN * 3 / 4) == -1024
+    assert pond.cos(0) == 1024
+    assert pond.sin(-100) == -pond.sin(100)
+}
+
+test "koi stay in the water" (seed: u64) {
+    let p = pond.start(seed + 1, 8)
+    for _ in 0..3600u64 {
+        pond.step(mut p)
+        for k in p.koi {
+            assert k.x > 0 && k.x < pond.WIDTH * pond.ONE
+            assert k.y > 0 && k.y < pond.HEIGHT * pond.ONE
+        }
+    }
+}
+
+test "koi turn gradually" {
+    let p = pond.start(3, 6)
+    for _ in 0..1800u64 {
+        let before = p.koi.clone()
+        pond.step(mut p)
+        for i in 0..before.len() {
+            let d = (p.koi[i].heading - before[i].heading).abs()
+            assert d < 60 || d > pond.TURN - 60
+        }
+    }
+}
+
+test "food gets eaten" {
+    let p = pond.start(5, 4)
+    pond.drop_food(mut p, 800, 450)
+    pond.drop_food(mut p, 300, 200)
+    for _ in 0..1800u64 { pond.step(mut p) }
+    assert p.food.is_empty()
+    let eaten: u64 = 0
+    for k in p.koi { eaten += k.eaten }
+    assert eaten == 2
+}
+
+test "food outside the water is ignored, and there's a limit" {
+    let p = pond.start(5, 0)
+    pond.drop_food(mut p, -1, 10)
+    pond.drop_food(mut p, 10, pond.HEIGHT)
+    assert p.food.is_empty()
+    for i in 0..100i64 { pond.drop_food(mut p, i, 10) }
+    assert p.food.len() == pond.MAX_FOOD
+}
+
+test "steering turns the first koi that way" {
+    let ways: [(pond.Way, i64, i64); 4] = [(.Up, 0, -1), (.Down, 0, 1), (.Left, -1, 0), (.Right, 1, 0)]
+    for (way, dx, dy) in ways {
+        let p = pond.start(11, 1)
+        p.koi[0].x = 800 * pond.ONE
+        p.koi[0].y = 450 * pond.ONE
+        for _ in 0..90u64 {
+            pond.steer(mut p, way)
+            pond.step(mut p)
+        }
+        assert pond.cos(p.koi[0].heading) * dx + pond.sin(p.koi[0].heading) * dy > 700
+    }
+}

@@ -1,0 +1,67 @@
+namespace shoal.tests
+
+fn on(mut s: shoal.State, move msg: shoal.Msg, move cmds: ui.Cmds<shoal.Msg>) -> ui.Cmds<shoal.Msg> {
+    shoal.on(mut s, 0, move msg, move cmds)
+}
+
+fn scene() -> ui.Scene<shoal.Msg> { ui.Scene.open<shoal.Msg>(64, 1280.0, 720.0) }
+
+test "arrow keys steer the first koi" {
+    let s = shoal.start()
+    let w = scene()
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, shoal.draw)
+    let free = shoal.start()
+    w.input_with(mut s, .Key { key: .Up }, shoal.draw, on)
+    for _ in 0..60u64 {
+        pond.step(mut s.pond)
+        pond.step(mut free.pond)
+    }
+    assert pond.fingerprint(s.pond) != pond.fingerprint(free.pond)
+}
+
+test "a click drops food where you click" {
+    let s = shoal.start()
+    let w = scene()
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, shoal.draw)
+    w.input_with(mut s, .Down { x: 640.0, y: 360.0 }, shoal.draw, on)
+    assert s.pond.food.len() == 1
+    assert (s.pond.food[0].x / pond.ONE - pond.WIDTH / 2).abs() <= 1
+    assert (s.pond.food[0].y / pond.ONE - pond.HEIGHT / 2).abs() <= 1
+}
+
+test "Enter drops food in the water" {
+    let s = shoal.start()
+    let w = scene()
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, shoal.draw)
+    w.input_with(mut s, .Key { key: .Enter }, shoal.draw, on)
+    assert s.pond.food.len() == 1
+}
+
+test "the pond keeps its shape in any window" {
+    let wide = shoal.fit(3200.0, 900.0)
+    assert wide.scale == 1.0 && wide.x == 800.0 && wide.y == 0.0
+    let tall = shoal.fit(800.0, 1600.0)
+    assert tall.scale == 0.5 && tall.x == 0.0 && tall.y == 575.0
+}
+
+test "the pond keeps time, however often it's drawn" {
+    let smooth = shoal.start()
+    let choppy = shoal.start()
+    for i in 0..=100u64 { let _ = shoal.advance(mut smooth, 1000 + i * 20000000) }
+    for i in 0..=4u64 { let _ = shoal.advance(mut choppy, 1000 + i * 500000000) }
+    assert smooth.pond.tick == 120
+    assert smooth.pond == choppy.pond
+}
+
+test "after a long sleep the pond carries on without rushing" {
+    let s = shoal.start()
+    let _ = shoal.advance(mut s, 0)
+    let _ = shoal.advance(mut s, 500000000)
+    let _ = shoal.advance(mut s, 3600000000000)
+    assert s.pond.tick == 31
+    let _ = shoal.advance(mut s, 3600500000000)
+    assert s.pond.tick >= 60 && s.pond.tick <= 62
+}

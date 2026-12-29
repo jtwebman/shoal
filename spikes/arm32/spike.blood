@@ -1,0 +1,37 @@
+namespace spike
+
+@derive(Copy) struct Fish { x: i64, y: i64, hue: u8 }
+
+fn fib(n: u64) -> u64 { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
+
+fn school(n: u64) -> i64 {
+    let fish: Vec<Fish> = []
+    for i in 0..n { fish.push(Fish { x: i.to_i64() * 3, y: i.to_i64() - 7, hue: 1 }) }
+    let sum: i64 = 0
+    for i in 0..fish.len() { sum += fish[i].x * fish[i].y }
+    sum
+}
+
+fn words(n: u64) -> u64 {
+    let s = "koi ${n} swims"
+    s.len
+}
+
+
+fn want(n: u64) -> i64 {
+    let sum: i64 = 0
+    for i in 0..n { sum += i.to_i64() * 3 * (i.to_i64() - 7) }
+    sum
+}
+
+// Exit code: one bit per check that passed, so 15 means all four did.
+pub fn main() -> u8 {
+    let code: u8 = 0
+    if fib(30) == 832040 { code += 1 }
+    if school(100000) == want(100000) { code += 2 }
+    if words(1234) == 14 { code += 4 }
+    let names: Map<u64, str> = Map.new()
+    for i in 0..5000u64 { names.put(i, "fish ${i}") }
+    if names.len() == 5000 { code += 8 }
+    code
+}

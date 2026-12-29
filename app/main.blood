@@ -1,0 +1,72 @@
+/// One koi pond across every screen. `blood run shoal.main` opens it in a window.
+namespace shoal
+
+@derive(Eq, Show)
+pub struct State {
+    pub pond: pond.Pond
+    /// When the pond's first step was, so its age always matches the clock.
+    pub began_ns: Option<u64> = .None
+}
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    /// Time for the pond's next step.
+    Tick
+    Steer(pond.Way)
+    /// Food where someone pressed, in the pond's units.
+    Feed { x: i64, y: i64 }
+    /// Food ahead of the first koi, for remotes and keyboards.
+    Toss
+}
+
+const SECOND: u64 = 1000000000
+
+/// The most steps to catch up on at once. After a longer sleep the pond carries on from where it was.
+const CATCH_UP: u64 = 60
+
+/// Brings the pond up to `now_ns` and says how long until its next step.
+pub fn advance(mut s: State, now_ns: u64) -> std.time.Duration {
+    let began = s.began_ns ?? now_ns
+    let due = if now_ns > began { (now_ns - began) * pond.RATE / SECOND } else { 0 }
+    if due > s.pond.tick + CATCH_UP {
+        began = now_ns - std.num.min(now_ns, s.pond.tick * SECOND / pond.RATE)
+        due = s.pond.tick + 1
+    }
+    s.began_ns = .Some(began)
+    while s.pond.tick < due { pond.step(mut s.pond) }
+    let next = began + (s.pond.tick + 1) * SECOND / pond.RATE
+    std.time.nanos(if next > now_ns { next - now_ns } else { 0 })
+}
+
+pub fn start() -> State { State { pond: pond.start(20261229, 9) } }
+
+/// Handles `msg` at `now_ns`. The time comes from outside, so tests and other hosts can set it.
+pub fn on(mut s: State, now_ns: u64, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .Tick => cmds.after(advance(mut s, now_ns), .Tick)
+        .Steer(way) => pond.steer(mut s.pond, way)
+        .Feed { x, y } => pond.drop_food(mut s.pond, x, y)
+        .Toss => {
+            if !s.pond.koi.is_empty() {
+                let k = s.pond.koi[0]
+                let x = k.x / pond.ONE + pond.cos(k.heading) * 220 / 1024
+                let y = k.y / pond.ONE + pond.sin(k.heading) * 220 / 1024
+                pond.drop_food(mut s.pond, std.num.clamp(x, 40, pond.WIDTH - 40), std.num.clamp(y, 40, pond.HEIGHT - 40))
+            }
+        }
+    }
+    move cmds
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, std.sys.Clock.Live } {
+        let sh = ui.Window.open(1280.0, 720.0, "Shoal", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+        if !sh.is_open() { return 2 }
+        defer sh.close()
+        let scene = ui.Scene.new<Msg>(1280.0, 720.0)
+        let s = start()
+        ui.dispatch_with(mut scene, mut s, .Tick, draw, { mut s, move msg, move cmds => on(mut s, std.sys.Clock.now(), move msg, move cmds) })
+        sh.run_with(mut scene, mut s, 4, draw, { mut s, move msg, move cmds => on(mut s, std.sys.Clock.now(), move msg, move cmds) })
+        0
+    }
+}
