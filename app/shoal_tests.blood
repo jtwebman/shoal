@@ -28,7 +28,7 @@ test "a click drops food where you click" {
     w.input_with(mut s, .Down { x: 640.0, y: 360.0 }, shoal.draw, on)
     assert s.pond.food.len() == 1
     assert (s.pond.food[0].x / pond.ONE - pond.WIDTH / 2).abs() <= 1
-    assert (s.pond.food[0].y / pond.ONE - pond.HEIGHT / 2).abs() <= 1
+    assert (s.pond.food[0].z / pond.ONE - pond.BACK / 2).abs() <= 1
 }
 
 test "Enter drops food in the water" {
@@ -41,10 +41,10 @@ test "Enter drops food in the water" {
 }
 
 test "the pond keeps its shape in any window" {
-    let wide = shoal.fit(3200.0, 900.0)
+    let wide = shoal.fit(3200.0, 600.0)
     assert wide.scale == 1.0 && wide.x == 800.0 && wide.y == 0.0
     let tall = shoal.fit(800.0, 1600.0)
-    assert tall.scale == 0.5 && tall.x == 0.0 && tall.y == 575.0
+    assert tall.scale == 0.5 && tall.x == 0.0 && tall.y == 650.0
 }
 
 test "the pond keeps time, however often it's drawn" {

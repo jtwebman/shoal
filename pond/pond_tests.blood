@@ -25,7 +25,8 @@ test "koi stay in the water" (seed: u64) {
         pond.step(mut p)
         for k in p.koi {
             assert k.x > 0 && k.x < pond.WIDTH * pond.ONE
-            assert k.y > 0 && k.y < pond.HEIGHT * pond.ONE
+            assert k.y > 0 && k.y < pond.DEEP * pond.ONE
+            assert k.z > 0 && k.z < pond.BACK * pond.ONE
         }
     }
 }
@@ -44,7 +45,7 @@ test "koi turn gradually" {
 
 test "food gets eaten" {
     let p = pond.start(5, 4)
-    pond.drop_food(mut p, 800, 450)
+    pond.drop_food(mut p, 800, 300)
     pond.drop_food(mut p, 300, 200)
     for _ in 0..1800u64 { pond.step(mut p) }
     assert p.food.is_empty()
@@ -56,22 +57,33 @@ test "food gets eaten" {
 test "food outside the water is ignored, and there's a limit" {
     let p = pond.start(5, 0)
     pond.drop_food(mut p, -1, 10)
-    pond.drop_food(mut p, 10, pond.HEIGHT)
+    pond.drop_food(mut p, 10, pond.BACK)
     assert p.food.is_empty()
     for i in 0..100i64 { pond.drop_food(mut p, i, 10) }
     assert p.food.len() == pond.MAX_FOOD
 }
 
-test "steering turns the first koi that way" {
+test "steering sends the first koi that way" {
     let ways: [(pond.Way, i64, i64); 4] = [(.Up, 0, -1), (.Down, 0, 1), (.Left, -1, 0), (.Right, 1, 0)]
     for (way, dx, dy) in ways {
         let p = pond.start(11, 1)
         p.koi[0].x = 800 * pond.ONE
-        p.koi[0].y = 450 * pond.ONE
+        p.koi[0].y = 320 * pond.ONE
+        p.koi[0].z = 300 * pond.ONE
         for _ in 0..90u64 {
             pond.steer(mut p, way)
             pond.step(mut p)
         }
-        assert pond.cos(p.koi[0].heading) * dx + pond.sin(p.koi[0].heading) * dy > 700
+        let went = (p.koi[0].y - 320 * pond.ONE) * dy + pond.cos(p.koi[0].heading) * dx * 10
+        assert went > 7000
     }
+}
+
+test "food sinks to the bed and stays there" {
+    let p = pond.start(5, 0)
+    pond.drop_food(mut p, 400, 300)
+    for _ in 0..60u64 { pond.step(mut p) }
+    assert p.food[0].y > 0 && p.food[0].y < pond.BED * pond.ONE
+    for _ in 0..3000u64 { pond.step(mut p) }
+    assert p.food[0].y == pond.BED * pond.ONE
 }

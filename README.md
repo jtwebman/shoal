@@ -7,7 +7,7 @@ One koi pond across every screen you own, written in [Blood](https://github.com/
 The goal is a fish that swims off your phone, onto the TV, then across to the laptop, with every device running the same Blood code: Windows, Mac, Linux, iPhone, iPad, Android, Apple TV, Google TV, Fire TV, Samsung and LG.
 
 > [!NOTE]
-> **Just started.** Today it's one pond in one window, tested on Windows. Next comes a 3D pond seen from the side, then the browser and TVs. The [plan](plan.md) says how, and the [backlog](backlog.md) says what's next.
+> **Just started.** Today it's one pond in one window, tested on Windows. Next comes a 3D pond seen from the side, in the browser and with Vulkan, then the TVs. The [plan](plan.md) says how, and the [backlog](backlog.md) says what's next.
 
 ## Try it
 

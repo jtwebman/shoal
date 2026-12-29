@@ -1,4 +1,4 @@
-/// How the pond looks. Only this file knows about pixels.
+/// A flat map of the pond from above, until the 3D view replaces it. Only this file knows about pixels.
 namespace shoal
 
 /// Where the pond sits in the window: `scale` pixels to a unit, with its corner at `x`, `y`.
@@ -7,7 +7,7 @@ pub struct Fit { scale: f32, x: f32, y: f32 }
 
 pub fn fit(w: f32, h: f32) -> Fit {
     let pw = pond.WIDTH.to_f32()
-    let ph = pond.HEIGHT.to_f32()
+    let ph = pond.BACK.to_f32()
     let scale = std.num.min(w / pw, h / ph)
     Fit { scale, x: (w - pw * scale) / 2.0, y: (h - ph * scale) / 2.0 }
 }
@@ -66,7 +66,7 @@ fn paint_koi(mut c: ui.canvas.Ctx, k: pond.Koi, f: Fit) {
     let beat = radians(k.beat)
     let curl = radians(k.bend) * 2.2
     // The spine, nose first. It bends with the turn, and the tail swings more than the head.
-    let at = ui.canvas.Pt.new(f.x + k.x.to_f32() / 256.0 * u, f.y + k.y.to_f32() / 256.0 * u)
+    let at = ui.canvas.Pt.new(f.x + k.x.to_f32() / 256.0 * u, f.y + k.z.to_f32() / 256.0 * u)
     let spine: [ui.canvas.Pt; 10] = [at; 10]
     let back = head + 3.1415927
     for i in 1..10u64 {
@@ -99,7 +99,7 @@ fn paint_koi(mut c: ui.canvas.Ctx, k: pond.Koi, f: Fit) {
 
 fn paint_food(mut c: ui.canvas.Ctx, p: pond.Pond, f: Fit) {
     for m in p.food {
-        let at = ui.canvas.Pt.new(f.x + m.x.to_f32() / 256.0 * f.scale, f.y + m.y.to_f32() / 256.0 * f.scale)
+        let at = ui.canvas.Pt.new(f.x + m.x.to_f32() / 256.0 * f.scale, f.y + m.z.to_f32() / 256.0 * f.scale)
         let age = (p.tick - m.born).to_f32() / pond.RATE.to_f32()
         if age < 1.6 {
             let fade = 1.0 - age / 1.6
@@ -138,7 +138,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     }
     v.on_input() { move ev =>
         match ev.kind {
-            .Down { .. } => .Send(.Feed { x: ((ev.x - f.x) / f.scale).to_i64(), y: ((ev.y - f.y) / f.scale).to_i64() })
+            .Down { .. } => .Send(.Feed { x: ((ev.x - f.x) / f.scale).to_i64(), z: ((ev.y - f.y) / f.scale).to_i64() })
             _ => .Pass
         }
     }

@@ -14,7 +14,7 @@ pub enum Msg {
     Tick
     Steer(pond.Way)
     /// Food where someone pressed, in the pond's units.
-    Feed { x: i64, y: i64 }
+    Feed { x: i64, z: i64 }
     /// Food ahead of the first koi, for remotes and keyboards.
     Toss
 }
@@ -45,13 +45,13 @@ pub fn on(mut s: State, now_ns: u64, move msg: Msg, move cmds: ui.Cmds<Msg>) -> 
     match msg {
         .Tick => cmds.after(advance(mut s, now_ns), .Tick)
         .Steer(way) => pond.steer(mut s.pond, way)
-        .Feed { x, y } => pond.drop_food(mut s.pond, x, y)
+        .Feed { x, z } => pond.drop_food(mut s.pond, x, z)
         .Toss => {
             if !s.pond.koi.is_empty() {
                 let k = s.pond.koi[0]
                 let x = k.x / pond.ONE + pond.cos(k.heading) * 220 / 1024
-                let y = k.y / pond.ONE + pond.sin(k.heading) * 220 / 1024
-                pond.drop_food(mut s.pond, std.num.clamp(x, 40, pond.WIDTH - 40), std.num.clamp(y, 40, pond.HEIGHT - 40))
+                let z = k.z / pond.ONE + pond.sin(k.heading) * 220 / 1024
+                pond.drop_food(mut s.pond, std.num.clamp(x, 40, pond.WIDTH - 40), std.num.clamp(z, 40, pond.BACK - 40))
             }
         }
     }
